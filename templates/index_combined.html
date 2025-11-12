@@ -1,0 +1,130 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Combined Foot Analyzer</title>
+    <style>
+        body { font-family: sans-serif; margin: 20px; background-color: #f4f4f4; color: #333; }
+        .container { background-color: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 0 15px rgba(0,0,0,0.1); max-width: 900px; margin: auto;}
+        h1, h2, h3, h4 { color: #333; }
+        input[type="file"] { border: 1px solid #ccc; padding: 10px; border-radius: 4px; }
+        button { background-color: #007bff; color: white; padding: 10px 15px; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; }
+        button:hover { background-color: #0056b3; }
+        hr { border: 0; height: 1px; background-color: #ddd; margin: 20px 0; }
+        img { max-width: 100%; height: auto; border: 1px solid #ddd; margin-top:10px; border-radius: 4px; }
+        pre { background-color: #f8f9fa; border: 1px solid #eee; padding: 15px; border-radius: 4px; white-space: pre-wrap; word-wrap: break-word; font-size: 14px; }
+        .image-pair { display: flex; flex-wrap: wrap; gap: 20px; margin-bottom: 20px; }
+        .image-pair > div { flex: 1; min-width: 300px; background-color: #f9f9f9; padding:10px; border-radius:4px; box-shadow: 0 0 5px rgba(0,0,0,0.05); }
+        .error { color: #dc3545; font-weight: bold; background-color: #f8d7da; border: 1px solid #f5c6cb; padding: 10px; border-radius: 4px;}
+        #resultsArea p:first-child { font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Combined Foot Image Analyzer</h1>
+        <form id="uploadForm" enctype="multipart/form-data">
+            <input type="file" name="file" id="fileInput" accept="image/*" required>
+            <button type="submit">Upload and Analyze</button>
+        </form>
+        <hr>
+        <h2>Results:</h2>
+        <div id="resultsArea">
+            <p>Upload an image to see results.</p>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('uploadForm').addEventListener('submit', async function(event) {
+            event.preventDefault();
+            const formData = new FormData();
+            const fileInput = document.getElementById('fileInput');
+            if (!fileInput.files || fileInput.files.length === 0) {
+                document.getElementById('resultsArea').innerHTML = '<p class="error">Please select a file first.</p>';
+                return;
+            }
+            formData.append('file', fileInput.files[0]);
+            const resultsArea = document.getElementById('resultsArea');
+            resultsArea.innerHTML = '<p>Processing... Please wait.</p>';
+
+            try {
+                const response = await fetch('/upload', { method: 'POST', body: formData });
+                const data = await response.json();
+
+                if (data.error) { // Handle both server-side explicit errors and network/status errors
+                     resultsArea.innerHTML = `<p class="error">Error: ${data.error}</p>`;
+                     return;
+                }
+                if (!response.ok) { // Catch HTTP errors not caught as data.error
+                    resultsArea.innerHTML = `<p class="error">HTTP Error ${response.status}: ${data.error || response.statusText}</p>`;
+                    return;
+                }
+
+
+                let html = '<h3>Analysis Complete</h3>';
+                
+                if (data.rotation_angles_applied) {
+                    html += `<p><strong>Rotation Angles Applied:</strong> Left: ${data.rotation_angles_applied.left.toFixed(2)} deg, Right: ${data.rotation_angles_applied.right.toFixed(2)} deg</p>`;
+                }
+                
+                // Display colormapped images (before analysis markings)
+                html += '<h4>Processed Images (Colormapped, Rotated):</h4><div class="image-pair">';
+                if(data.left_colored_base64) {
+                    html += `<div><p>Left Foot (Colormapped)</p><img src="data:image/png;base64,${data.left_colored_base64}" alt="Processed Left Foot"></div>`;
+                } else {
+                     html += `<div><p>Left Foot (Colormapped)</p><p>Not available.</p></div>`;
+                }
+                if(data.right_colored_base64) {
+                    html += `<div><p>Right Foot (Colormapped)</p><img src="data:image/png;base64,${data.right_colored_base64}" alt="Processed Right Foot"></div>`;
+                } else {
+                    html += `<div><p>Right Foot (Colormapped)</p><p>Not available.</p></div>`;
+                }
+                html += '</div> <hr>';
+
+
+                // Display analysis results for Left Foot
+                html += '<h4>Left Foot Analysis:</h4>';
+                if (data.left_foot_analysis) {
+                    if (data.left_foot_analysis.status === 'success' && data.left_foot_analysis.image_with_markings_base64) {
+                        html += `<img src="data:image/png;base64,${data.left_foot_analysis.image_with_markings_base64}" alt="Left Foot Analysis">`;
+                        if(data.left_foot_analysis.measurements) {
+                             html += '<h5>Measurements:</h5><pre>' + JSON.stringify(data.left_foot_analysis.measurements, null, 2) + '</pre>';
+                        }
+                    } else if (data.left_foot_analysis.error) {
+                        html += `<p class="error">Error: ${data.left_foot_analysis.error}</p>`;
+                    } else {
+                        html += '<p>No analysis data or image for left foot.</p>';
+                    }
+                } else {
+                     html += '<p>Left foot analysis data missing.</p>';
+                }
+                html += '<hr>';
+
+                // Display analysis results for Right Foot
+                html += '<h4>Right Foot Analysis:</h4>';
+                if (data.right_foot_analysis) {
+                    if (data.right_foot_analysis.status === 'success' && data.right_foot_analysis.image_with_markings_base64) {
+                        html += `<img src="data:image/png;base64,${data.right_foot_analysis.image_with_markings_base64}" alt="Right Foot Analysis">`;
+                         if(data.right_foot_analysis.measurements) {
+                            html += '<h5>Measurements:</h5><pre>' + JSON.stringify(data.right_foot_analysis.measurements, null, 2) + '</pre>';
+                        }
+                    } else if (data.right_foot_analysis.error) {
+                        html += `<p class="error">Error: ${data.right_foot_analysis.error}</p>`;
+                    } else {
+                        html += '<p>No analysis data or image for right foot.</p>';
+                    }
+                } else {
+                    html += '<p>Right foot analysis data missing.</p>';
+                }
+                resultsArea.innerHTML = html;
+
+            } catch (error) {
+                resultsArea.innerHTML = `<p class="error">A client-side error occurred: ${error.message}. Check the console for more details.</p>`;
+                console.error("Client-side error:", error);
+            }
+        });
+    </script>
+</body>
+</html>
+                

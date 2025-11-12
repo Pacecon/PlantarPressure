@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Foot Analysis App</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f4; }
+        .container { background-color: #fff; padding: 30px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); max-width: 900px; margin: 0 auto; }
+        h1, h2 { color: #333; text-align: center; }
+        .upload-section { margin-bottom: 30px; border: 1px solid #ddd; padding: 20px; border-radius: 5px; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        input[type="file"], input[type="number"] {
+            width: calc(100% - 22px);
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+            margin-top: 5px;
+        }
+        input[type="radio"] { margin-right: 5px; }
+        button {
+            background-color: #007bff;
+            color: white;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            width: 100%;
+            transition: background-color 0.3s ease;
+        }
+        button:hover { background-color: #0056b3; }
+        .results-section { margin-top: 30px; padding: 20px; background-color: #e9ecef; border-radius: 8px; }
+        .result-item { margin-bottom: 10px; }
+        .error { color: red; font-weight: bold; text-align: center; }
+        .image-container { display: flex; justify-content: space-around; margin-top: 20px; flex-wrap: wrap; }
+        .image-box { border: 1px solid #ccc; padding: 10px; margin: 10px; text-align: center; background-color: #fff; border-radius: 5px; }
+        .image-box img { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+        .image-box p { font-weight: bold; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Foot Analysis Application</h1>
+
+        <div class="upload-section">
+            <h2>Upload Image for Analysis</h2>
+            <form id="uploadForm" enctype="multipart/form-data">
+                <div class="form-group">
+                    <label for="fileInput">Select Image:</label>
+                    <input type="file" id="fileInput" name="file" accept="image/*" required>
+                </div>
+
+                <div class="form-group">
+                    <label>Analysis Type:</label><br>
+                    <input type="radio" id="typeLeft" name="foot_type" value="left" checked>
+                    <label for="typeLeft">Left Foot Measurements</label><br>
+                    <input type="radio" id="typeRight" name="foot_type" value="right">
+                    <label for="typeRight">Right Foot Measurements</label><br>
+                    <input type="radio" id="typePair" name="foot_type" value="pair">
+                    <label for="typePair">Combined Pressure Map (for images with left and right feet side-by-side)</label>
+                </div>
+
+                <div class="form-group" id="rotationAngles" style="display: none;">
+                    <label for="leftRotation">Left Foot Rotation (degrees):</label>
+                    <input type="number" id="leftRotation" name="left_rotation" value="0" step="0.1"><br>
+                    <label for="rightRotation">Right Foot Rotation (degrees):</label>
+                    <input type="number" id="rightRotation" name="right_rotation" value="0" step="0.1">
+                </div>
+
+                <button type="submit">Analyze Foot</button>
+            </form>
+            <p id="errorMessage" class="error"></p>
+        </div>
+
+        <div class="results-section" id="results">
+            <h2>Analysis Results</h2>
+            <div id="measurementsResults">
+                </div>
+            <div id="pressureResults" class="image-container">
+                </div>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('uploadForm').addEventListener('submit', async function(event) {
+            event.preventDefault();
+
+            const formData = new FormData(this);
+            const footType = document.querySelector('input[name="foot_type"]:checked').value;
+            formData.set('foot_type', footType); // Ensure foot_type is explicitly set
+
+            const errorMessage = document.getElementById('errorMessage');
+            const measurementsResults = document.getElementById('measurementsResults');
+            const pressureResults = document.getElementById('pressureResults');
+            errorMessage.textContent = '';
+            measurementsResults.innerHTML = '';
+            pressureResults.innerHTML = '';
+
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    if (footType === 'pair') {
+                        displayPressureResults(result);
+                    } else {
+                        displayMeasurementResults(result);
+                    }
+                } else {
+                    errorMessage.textContent = result.error || 'An unknown error occurred.';
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                errorMessage.textContent = 'Failed to connect to the server or process the request.';
+            }
+        });
+
+        document.querySelectorAll('input[name="foot_type"]').forEach(radio => {
+            radio.addEventListener('change', function() {
+                const rotationAnglesDiv = document.getElementById('rotationAngles');
+                if (this.value === 'pair') {
+                    rotationAnglesDiv.style.display = 'block';
+                } else {
+                    rotationAnglesDiv.style.display = 'none';
+                }
+            });
+        });
+
+        function displayMeasurementResults(data) {
+            const measurementsResults = document.getElementById('measurementsResults');
+            measurementsResults.innerHTML = `
+                <h3>Foot Measurement Analysis</h3>
+                <p><strong>Foot Length:</strong> ${data.foot_length_px ? data.foot_length_px.toFixed(2) + ' pixels' : 'N/A'}</p>
+                <p><strong>Foot Width:</strong> ${data.foot_width_px ? data.foot_width_px.toFixed(2) + ' pixels' : 'N/A'}</p>
+                <p><strong>Foot Orientation Angle:</strong> ${data.foot_orientation_angle_deg ? data.foot_orientation_angle_deg.toFixed(2) + ' degrees' : 'N/A'}</p>
+                <p><strong>Hallux Abductus Angle:</strong> ${data.hallux_abductus_angle_deg ? data.hallux_abductus_angle_deg.toFixed(2) + ' degrees' : 'N/A'}</p>
+                <p><strong>Arch Height Index:</strong> ${data.arch_height_index_percent ? data.arch_height_index_percent.toFixed(2) + ' %' : 'N/A'}</p>
+            `;
+            if (data.visual_image) {
+                const img = document.createElement('img');
+                img.src = `data:image/png;base64,${data.visual_image}`;
+                img.alt = "Foot Measurement Visualization";
+                img.style.maxWidth = '100%';
+                img.style.height = 'auto';
+                measurementsResults.appendChild(img);
+            }
+        }
+
+        function displayPressureResults(data) {
+            const pressureResults = document.getElementById('pressureResults');
+            pressureResults.innerHTML = `
+                <h3>Combined Pressure Analysis</h3>
+                <p><strong>Asymmetry Index:</strong> ${data.asymmetry_index ? data.asymmetry_index.toFixed(2) + '%' : 'N/A'}</p>
+                <p><strong>Left Max Pressure:</strong> ${data.left_pressure_data.pressure_data ? data.left_pressure_data.pressure_data.max.toFixed(2) + ' kPa' : (data.left_pressure_data.pressure_error || 'N/A')}</p>
+                <p><strong>Right Max Pressure:</strong> ${data.right_pressure_data.pressure_data ? data.right_pressure_data.pressure_data.max.toFixed(2) + ' kPa' : (data.right_pressure_data.pressure_error || 'N/A')}</p>
+            `;
+
+            if (data.charts && data.charts.left_pressure) {
+                const leftChartDiv = document.createElement('div');
+                leftChartDiv.classList.add('image-box');
+                leftChartDiv.innerHTML = `<p>Left Foot Pressure Map</p><img src="data:image/png;base64,${data.charts.left_pressure}" alt="Left Foot Pressure Map">`;
+                pressureResults.appendChild(leftChartDiv);
+            } else if (data.left_pressure_data && data.left_pressure_data.pressure_error) {
+                 const leftChartDiv = document.createElement('div');
+                 leftChartDiv.classList.add('image-box');
+                 leftChartDiv.innerHTML = `<p>Left Foot Pressure Map</p><p style="color: red;">${data.left_pressure_data.pressure_error}</p>`;
+                 pressureResults.appendChild(leftChartDiv);
+            }
+
+            if (data.charts && data.charts.right_pressure) {
+                const rightChartDiv = document.createElement('div');
+                rightChartDiv.classList.add('image-box');
+                rightChartDiv.innerHTML = `<p>Right Foot Pressure Map</p><img src="data:image/png;base64,${data.charts.right_pressure}" alt="Right Foot Pressure Map">`;
+                pressureResults.appendChild(rightChartDiv);
+            } else if (data.right_pressure_data && data.right_pressure_data.pressure_error) {
+                 const rightChartDiv = document.createElement('div');
+                 rightChartDiv.classList.add('image-box');
+                 rightChartDiv.innerHTML = `<p>Right Foot Pressure Map</p><p style="color: red;">${data.right_pressure_data.pressure_error}</p>`;
+                 pressureResults.appendChild(rightChartDiv);
+            }
+        }
+    </script>
+</body>
+</html>
